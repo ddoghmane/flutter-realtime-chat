@@ -36,6 +36,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: "*",
+    methods: ["GET", "POST"],
   },
 });
 
@@ -43,9 +44,8 @@ const io = new Server(server, {
 const users = {};
 
 io.on("connection", (socket) => {
-  console.log("🟢 Utilisateur connecté");
+  console.log(`🟢 Socket connecté : ${socket.id}`);
 
-  // Enregistrement utilisateur connecté
   socket.on("registerUser", (username) => {
     users[username] = socket.id;
 
@@ -54,7 +54,6 @@ io.on("connection", (socket) => {
     io.emit("usersList", Object.keys(users));
   });
 
-  // Envoi message privé
   socket.on("sendMessage", async (data) => {
     try {
       const { sender, receiver, message } = data;
@@ -63,25 +62,22 @@ io.on("connection", (socket) => {
         `📨 ${sender} -> ${receiver} : ${message}`
       );
 
-      const newMessage = new Message({
+      const newMessage = await Message.create({
         sender,
         receiver,
         content: message,
       });
 
-      await newMessage.save();
-
-      const receiverSocketId = users[receiver];
-
       const payload = {
         _id: newMessage._id,
         sender,
         receiver,
-        content: message,
+        content: newMessage.content,
         createdAt: newMessage.createdAt,
       };
 
-      // destinataire
+      const receiverSocketId = users[receiver];
+
       if (receiverSocketId) {
         io.to(receiverSocketId).emit(
           "newPrivateMessage",
@@ -89,8 +85,10 @@ io.on("connection", (socket) => {
         );
       }
 
-      // expéditeur
-      socket.emit("newPrivateMessage", payload);
+      socket.emit(
+        "newPrivateMessage",
+        payload
+      );
 
       console.log("✅ Message sauvegardé");
     } catch (error) {
@@ -102,8 +100,11 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
+    let disconnectedUser = null;
+
     for (const username in users) {
       if (users[username] === socket.id) {
+        disconnectedUser = username;
         delete users[username];
         break;
       }
@@ -111,12 +112,16 @@ io.on("connection", (socket) => {
 
     io.emit("usersList", Object.keys(users));
 
-    console.log("🔴 Utilisateur déconnecté");
+    console.log(
+      `🔴 ${disconnectedUser || "Utilisateur"} déconnecté`
+    );
   });
 });
 
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, () => {
-  console.log(`🚀 Serveur lancé sur le port ${PORT}`);
+  console.log(
+    `🚀 Serveur lancé sur le port ${PORT}`
+  );
 });
