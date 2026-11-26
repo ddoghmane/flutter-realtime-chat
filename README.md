@@ -1,61 +1,62 @@
 # 💬 Flutter Realtime Chat
 
-Application de messagerie instantanée développée avec Flutter, Node.js et MongoDB.
+Application de messagerie instantanée développée avec Flutter, Node.js, Express et MongoDB.
 
-Le projet permet à plusieurs utilisateurs de créer un compte, se connecter et échanger des messages dans une interface moderne inspirée des applications de messagerie actuelles.
+Ce projet permet à plusieurs utilisateurs de créer un compte, se connecter et communiquer à travers une interface moderne construite avec Flutter.
 
 ---
 
 ## ✨ Fonctionnalités
 
-✅ Création de compte
+✅ Inscription utilisateur
 
-✅ Authentification utilisateur
+✅ Connexion utilisateur
 
-✅ Connexion sécurisée
+✅ Interface Flutter moderne
 
 ✅ Messagerie instantanée
 
-✅ Stockage MongoDB
-
 ✅ Backend Node.js / Express
 
-✅ Interface Flutter multiplateforme
+✅ Stockage MongoDB
 
-✅ Navigation moderne
+✅ Architecture client / serveur
+
+✅ Développement multiplateforme
 
 ---
 
 ## 📸 Captures d'écran
 
-### Connexion
+### Page de connexion
 
-screenshots/connexion.png
+![Connexion](screenshots/connexion.png)
 
-### Connexion (Version alternative)
+### Connexion alternative
 
-screenshots/connexion2.png
+![Connexion 2](screenshots/connexion2.png)
 
-### Inscription
+### Création de compte
 
-screenshots/Inscription.png
+![Inscription](screenshots/Inscription.png)
 
-### Discussion en temps réel
+### Discussion
 
-screenshots/chat.png
+![Chat](screenshots/chat.png)
 
 ### Conversation
 
-screenshots/Chat2.png
+![Conversation](screenshots/Chat2.png)
 
 ---
 
-## 🛠 Technologies
+## 🛠 Technologies utilisées
 
 ### Frontend
 
 - Flutter
 - Dart
+- Material Design
 
 ### Backend
 
@@ -71,20 +72,48 @@ screenshots/Chat2.png
 ## 🏗 Architecture
 
 ```text
-Flutter
-   │
-   ▼
-API Node.js / Express
-   │
-   ▼
+Flutter Application
+        │
+        ▼
+Node.js / Express API
+        │
+        ▼
 MongoDB
+```
+
+---
+
+## 📂 Structure du projet
+
+```text
+flutter-realtime-chat
+│
+├── backend-nodejs/
+│   ├── server.js
+│   ├── package.json
+│   └── ...
+│
+├── flutter_app/
+│   ├── lib/
+│   ├── android/
+│   ├── ios/
+│   └── pubspec.yaml
+│
+├── screenshots/
+│   ├── connexion.png
+│   ├── connexion2.png
+│   ├── Inscription.png
+│   ├── chat.png
+│   └── Chat2.png
+│
+└── README.md
 ```
 
 ---
 
 ## 🚀 Installation
 
-### Backend
+### Backend Node.js
 
 ```bash
 cd backend-nodejs
@@ -94,7 +123,15 @@ npm install
 node server.js
 ```
 
-### Flutter
+Le serveur démarre sur :
+
+```text
+http://localhost:3000
+```
+
+---
+
+### Frontend Flutter
 
 ```bash
 cd flutter_app
@@ -104,30 +141,51 @@ flutter pub get
 flutter run
 ```
 
+Pour Linux :
+
+```bash
+flutter run -d linux
+```
+
 ---
 
-## 🎯 Compétences mises en œuvre
+## 🗄️ MongoDB
+
+Démarrer MongoDB :
+
+```bash
+sudo systemctl start mongod
+```
+
+Vérifier la connexion :
+
+```bash
+mongosh
+```
+
+---
+
+## 🎯 Objectifs pédagogiques
+
+Projet réalisé afin de pratiquer :
 
 - Flutter
 - Dart
 - Node.js
-- Express
+- Express.js
 - MongoDB
-- API REST
-- Authentification Utilisateur
-- Architecture Client / Serveur
-- Développement mobile multiplateforme
+- APIs REST
+- Développement mobile
+- Architecture client / serveur
+- Git et GitHub
 
 ---
 
-## 🚀 Évolutions prévues
+## 🚀 Évolutions possibles
 
 - Profils utilisateurs
-- Photos de profil
-- Statut en ligne
-- Dernière connexion
-- Notifications temps réel
-- Conversations privées avancées
+- Photo de profilcussion
+- Messages privés avancés
 
 ---
 
@@ -136,4 +194,11 @@ flutter run
 Daoud Doghmane
 
 GitHub :
+
 https://github.com/ddoghmane
+
+---
+
+## 📜 Licence
+
+Projet personnel destiné à l'apprentissage du développement mobile et full-stack.
