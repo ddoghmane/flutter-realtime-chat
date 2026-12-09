@@ -16,8 +16,7 @@ class _ChatPageState extends State<ChatPage> {
   final SocketService socketService = SocketService();
   final ApiService apiService = ApiService();
 
-  final TextEditingController messageController =
-      TextEditingController();
+  final TextEditingController messageController = TextEditingController();
 
   List<Map<String, dynamic>> messages = [];
 
@@ -28,90 +27,97 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    _initializeChat();
+  }
 
-    socketService.connect();
+  Future<void> _initializeChat() async {
+    await loadUser();
+    await loadMessages();
 
-    loadUser();
+    if (!mounted) return;
 
-    loadMessages();
+    try {
+      await socketService.connect(
+        onUsersList: (data) {
+          if (!mounted) return;
 
-    socketService.socket.on(
-      'usersList',
-      (data) {
-        setState(() {
-          onlineUsers =
-              List<String>.from(data);
-        });
-      },
-    );
+          setState(() {
+            onlineUsers = List<String>.from(data);
+          });
+        },
+        onMessage: (data) {
+          if (!mounted) return;
 
-    socketService.listen((data) {
-      setState(() {
-        messages.add(
-          Map<String, dynamic>.from(data),
-        );
-      });
-    });
+          setState(() {
+            messages.add(Map<String, dynamic>.from(data));
+          });
+        },
+      );
+    } catch (e) {
+      debugPrint('Erreur initialisation Socket.IO : $e');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connexion au chat impossible. Vérifie ta connexion.'),
+        ),
+      );
+    }
   }
 
   Future<void> loadMessages() async {
     try {
-      final data =
-          await apiService.getMessages();
+      final data = await apiService.getMessages();
+
+      if (!mounted) return;
 
       setState(() {
-        messages =
-            List<Map<String, dynamic>>.from(
-          data,
-        );
+        messages = List<Map<String, dynamic>>.from(data);
       });
     } catch (e) {
-      print(e);
+      debugPrint('Erreur chargement des messages : $e');
     }
   }
 
   Future<void> loadUser() async {
-    final prefs =
-        await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
 
-    username =
-        prefs.getString("username") ??
-            "Utilisateur";
+    if (!mounted) return;
 
-    socketService.registerUser(username);
-
-    setState(() {});
+    setState(() {
+      username = prefs.getString("username") ?? "Utilisateur";
+    });
   }
 
   Future<void> logout() async {
-    final prefs =
-        await SharedPreferences.getInstance();
+    socketService.disconnect();
 
+    final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
 
     if (!mounted) return;
 
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(
-        builder: (_) =>
-            const LoginPage(),
-      ),
+      MaterialPageRoute(builder: (_) => const LoginPage()),
       (route) => false,
     );
   }
 
   void sendMessage() {
-    final text =
-        messageController.text.trim();
+    final text = messageController.text.trim();
 
     if (text.isEmpty) return;
 
-    socketService.sendMessage({
-      "sender": username,
-      "receiver": "global",
-      "message": text,
-    });
+    if (!socketService.isConnected) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Le chat n’est pas encore connecté.')),
+      );
+      return;
+    }
+
+    socketService.sendMessage({"receiver": "global", "message": text});
 
     messageController.clear();
   }
@@ -126,110 +132,60 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-          const Color(0xFF0D0D0D),
-
+      backgroundColor: const Color(0xFF0D0D0D),
       appBar: AppBar(
         centerTitle: true,
-        backgroundColor:
-            const Color(0xFF171717),
-
+        backgroundColor: const Color(0xFF171717),
         title: const Text(
           "⚜ CHAT GLOBAL ⚜",
           style: TextStyle(
             color: Color(0xFFFFD700),
-            fontWeight:
-                FontWeight.bold,
+            fontWeight: FontWeight.bold,
           ),
         ),
-
         actions: [
-          IconButton(
-            icon:
-                const Icon(Icons.logout),
-            onPressed: logout,
-          ),
+          IconButton(icon: const Icon(Icons.logout), onPressed: logout),
         ],
       ),
-
       body: Row(
         children: [
-
           // SIDEBAR
           Container(
             width: 220,
-            color:
-                const Color(0xFF151515),
-
+            color: const Color(0xFF151515),
             child: Column(
               children: [
-
-                const SizedBox(
-                  height: 16,
-                ),
-
+                const SizedBox(height: 16),
                 Text(
                   "🟢 EN LIGNE (${onlineUsers.length})",
-                  style:
-                      const TextStyle(
-                    color:
-                        Color(0xFFFFD700),
-                    fontWeight:
-                        FontWeight.bold,
+                  style: const TextStyle(
+                    color: Color(0xFFFFD700),
+                    fontWeight: FontWeight.bold,
                     fontSize: 16,
                   ),
                 ),
-
                 const Divider(),
-
                 Expanded(
-                  child:
-                      ListView.builder(
-                    itemCount:
-                        onlineUsers.length,
-
-                    itemBuilder:
-                        (context, index) {
-
-                      final user =
-                          onlineUsers[
-                              index];
+                  child: ListView.builder(
+                    itemCount: onlineUsers.length,
+                    itemBuilder: (context, index) {
+                      final user = onlineUsers[index];
 
                       return ListTile(
-                        leading:
-                            CircleAvatar(
+                        leading: CircleAvatar(
                           radius: 14,
-                          backgroundColor:
-                              Colors.green,
-
+                          backgroundColor: Colors.green,
                           child: Text(
-                            user
-                                .substring(
-                                    0,
-                                    1)
-                                .toUpperCase(),
-
-                            style:
-                                const TextStyle(
-                              color:
-                                  Colors
-                                      .white,
-                              fontWeight:
-                                  FontWeight
-                                      .bold,
+                            user.substring(0, 1).toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
-
                         title: Text(
                           user,
-
-                          style:
-                              const TextStyle(
-                            color:
-                                Colors
-                                    .white,
-                          ),
+                          style: const TextStyle(color: Colors.white),
                         ),
                       );
                     },
@@ -243,105 +199,47 @@ class _ChatPageState extends State<ChatPage> {
           Expanded(
             child: Column(
               children: [
-
                 Expanded(
-                  child:
-                      ListView.builder(
-                    itemCount:
-                        messages.length,
+                  child: ListView.builder(
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      final msg = messages[index];
 
-                    itemBuilder:
-                        (context, index) {
+                      final sender = msg["sender"]?.toString() ?? "";
 
-                      final msg =
-                          messages[index];
+                      final content = msg["content"]?.toString() ?? "";
 
-                      final sender =
-                          msg["sender"]
-                                  ?.toString() ??
-                              "";
-
-                      final content =
-                          msg["content"]
-                                  ?.toString() ??
-                              "";
-
-                      final isMe =
-                          sender ==
-                              username;
+                      final isMe = sender == username;
 
                       return Padding(
-                        padding:
-                            const EdgeInsets
-                                .all(8),
-
+                        padding: const EdgeInsets.all(8),
                         child: Align(
-                          alignment:
-                              isMe
-                                  ? Alignment
-                                      .centerRight
-                                  : Alignment
-                                      .centerLeft,
-
-                          child:
-                              Container(
-                            padding:
-                                const EdgeInsets
-                                    .all(
-                                        12),
-
-                            decoration:
-                                BoxDecoration(
-                              color:
-                                  isMe
-                                      ? const Color(
-                                          0xFFFFD700)
-                                      : const Color(
-                                          0xFF232323),
-
-                              borderRadius:
-                                  BorderRadius.circular(
-                                      14),
+                          alignment: isMe
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isMe
+                                  ? const Color(0xFFFFD700)
+                                  : const Color(0xFF232323),
+                              borderRadius: BorderRadius.circular(14),
                             ),
-
-                            child:
-                                Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment
-                                      .start,
-
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-
                                 Text(
                                   sender,
-
-                                  style:
-                                      TextStyle(
-                                    fontWeight:
-                                        FontWeight
-                                            .bold,
-
-                                    color:
-                                        isMe
-                                            ? Colors.black
-                                            : Colors.white,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isMe ? Colors.black : Colors.white,
                                   ),
                                 ),
-
-                                const SizedBox(
-                                  height:
-                                      4,
-                                ),
-
+                                const SizedBox(height: 4),
                                 Text(
                                   content,
-
-                                  style:
-                                      TextStyle(
-                                    color:
-                                        isMe
-                                            ? Colors.black
-                                            : Colors.white,
+                                  style: TextStyle(
+                                    color: isMe ? Colors.black : Colors.white,
                                   ),
                                 ),
                               ],
@@ -353,80 +251,33 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ),
 
+                // ZONE DE SAISIE
                 Container(
-                  color:
-                      const Color(
-                          0xFF171717),
-
-                  padding:
-                      const EdgeInsets
-                          .all(8),
-
+                  color: const Color(0xFF171717),
+                  padding: const EdgeInsets.all(8),
                   child: Row(
                     children: [
-
                       Expanded(
-                        child:
-                            TextField(
-                          controller:
-                              messageController,
-
-                          style:
-                              const TextStyle(
-                            color:
-                                Colors
-                                    .white,
-                          ),
-
-                          decoration:
-                              InputDecoration(
-                            hintText:
-                                "Écrire un message...",
-
-                            hintStyle:
-                                const TextStyle(
-                              color:
-                                  Colors
-                                      .grey,
-                            ),
-
-                            filled:
-                                true,
-
-                            fillColor:
-                                const Color(
-                                    0xFF232323),
-
-                            border:
-                                OutlineInputBorder(
-                              borderRadius:
-                                  BorderRadius.circular(
-                                      12),
+                        child: TextField(
+                          controller: messageController,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            hintText: "Écrire un message...",
+                            hintStyle: const TextStyle(color: Colors.grey),
+                            filled: true,
+                            fillColor: const Color(0xFF232323),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-
-                          onSubmitted:
-                              (_) =>
-                                  sendMessage(),
+                          onSubmitted: (_) => sendMessage(),
                         ),
                       ),
-
-                      const SizedBox(
-                        width: 8,
-                      ),
-
+                      const SizedBox(width: 8),
                       IconButton(
-                        icon:
-                            const Icon(
-                                Icons
-                                    .send),
-
-                        color:
-                            const Color(
-                                0xFFFFD700),
-
-                        onPressed:
-                            sendMessage,
+                        icon: const Icon(Icons.send),
+                        color: const Color(0xFFFFD700),
+                        onPressed: sendMessage,
                       ),
                     ],
                   ),

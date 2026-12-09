@@ -1,8 +1,7 @@
-import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/material.dart';
+
+import '../services/auth_service.dart';
 import 'chat_page.dart';
 import 'register_page.dart';
 
@@ -17,26 +16,24 @@ class _LoginPageState extends State<LoginPage> {
   final usernameController = TextEditingController();
   final passwordController = TextEditingController();
 
+  final AuthService _authService = AuthService();
+
+  bool _isLoading = false;
+
   Future<void> login() async {
-    final response = await http.post(
-      Uri.parse('http://localhost:3000/api/auth/login'),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'username': usernameController.text,
-        'password': passwordController.text,
-      }),
-    );
+    if (_isLoading) return;
 
-    if (response.statusCode == 200) {
-      final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _isLoading = true;
+    });
 
-      await prefs.setBool('loggedIn', true);
-      await prefs.setString(
-        'username',
-        usernameController.text,
+    try {
+      await _authService.login(
+        usernameController.text.trim(),
+        passwordController.text,
       );
+
+      if (!mounted) return;
 
       Navigator.pushReplacement(
         context,
@@ -44,15 +41,30 @@ class _LoginPageState extends State<LoginPage> {
           builder: (_) => const ChatPage(),
         ),
       );
-    } else {
+    } catch (error) {
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Identifiants incorrects',
+            error.toString().replaceFirst('Exception: ', ''),
           ),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    usernameController.dispose();
+    passwordController.dispose();
+    super.dispose();
   }
 
   @override
@@ -81,22 +93,30 @@ class _LoginPageState extends State<LoginPage> {
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: login,
-              child: const Text('Connexion'),
+              onPressed: _isLoading ? null : login,
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Text('Connexion'),
             ),
             const SizedBox(height: 10),
             TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const RegisterPage(),
-                  ),
-                );
-              },
-              child: const Text(
-                'Créer un compte',
-              ),
+              onPressed: _isLoading
+                  ? null
+                  : () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RegisterPage(),
+                        ),
+                      );
+                    },
+              child: const Text('Créer un compte'),
             ),
           ],
         ),

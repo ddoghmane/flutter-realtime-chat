@@ -1,46 +1,70 @@
-import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:flutter/foundation.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
+
+import 'auth_service.dart';
 
 class SocketService {
-  late IO.Socket socket;
+  socket_io.Socket? _socket;
 
-  void connect() {
-    socket = IO.io(
+  final AuthService _authService = AuthService();
+
+  bool get isConnected => _socket?.connected ?? false;
+
+  Future<void> connect({
+    required Function(dynamic) onUsersList,
+    required Function(dynamic) onMessage,
+  }) async {
+    final token = await _authService.getToken();
+
+    if (token == null || token.isEmpty) {
+      throw Exception('Aucun jeton JWT disponible. Reconnecte-toi.');
+    }
+
+    _socket = socket_io.io(
       'http://localhost:3000',
-      IO.OptionBuilder()
+      socket_io.OptionBuilder()
           .setTransports(['websocket'])
+          .setAuth({'token': token})
           .enableForceNew()
-          .enableAutoConnect()
+          .disableAutoConnect()
           .build(),
     );
 
-    socket.connect();
+    // Écouteurs installés avant la connexion.
+    _socket!.on('usersList', onUsersList);
+    _socket!.on('newPrivateMessage', onMessage);
 
-    socket.onConnect((_) {
-      print('✅ Socket connecté');
+    _socket!.onConnect((_) {
+      debugPrint('Socket connecté et authentifié');
     });
 
-    socket.onDisconnect((_) {
-      print('❌ Socket déconnecté');
+    _socket!.onDisconnect((_) {
+      debugPrint('Socket déconnecté');
     });
 
-    socket.onConnectError((error) {
-      print('🚨 Erreur connexion : $error');
+    _socket!.onConnectError((error) {
+      debugPrint('Erreur de connexion Socket.IO : $error');
     });
-  }
 
-  void registerUser(String username) {
-    socket.emit('registerUser', username);
+    _socket!.on('messageError', (error) {
+      debugPrint('Erreur message : $error');
+    });
+
+    _socket!.connect();
   }
 
   void sendMessage(Map<String, dynamic> data) {
-    socket.emit('sendMessage', data);
-  }
+    if (!isConnected) {
+      debugPrint('Impossible d’envoyer : Socket.IO non connecté.');
+      return;
+    }
 
-  void listen(Function(dynamic) callback) {
-    socket.on('newPrivateMessage', callback);
+    _socket!.emit('sendMessage', data);
   }
 
   void disconnect() {
-    socket.disconnect();
+    _socket?.disconnect();
+    _socket?.dispose();
+    _socket = null;
   }
 }
