@@ -1,29 +1,14 @@
 
 require("dotenv").config();
 
-const express = require("express");
 const mongoose = require("mongoose");
-const cors = require("cors");
 const http = require("http");
 const jwt = require("jsonwebtoken");
 const { Server } = require("socket.io");
 
-const authRoutes = require("./routes/auth");
-const messageRoutes = require("./routes/messages");
+const app = require("./app");
 const Message = require("./models/Message");
 const User = require("./models/User");
-
-const app = express();
-
-app.use(cors());
-app.use(express.json());
-
-app.use("/api/auth", authRoutes);
-app.use("/api/messages", messageRoutes);
-
-app.get("/", (req, res) => {
-  res.send("Realtime Chat API");
-});
 
 const server = http.createServer(app);
 
@@ -87,7 +72,6 @@ io.on("connection", (socket) => {
 
   broadcastUsers();
 
-  // Vérification du destinataire des événements d'écriture.
   function getTypingReceiver(data) {
     const receiver =
       typeof data?.receiver === "string"
@@ -105,7 +89,6 @@ io.on("connection", (socket) => {
     return receiver;
   }
 
-  // Un utilisateur commence à écrire.
   socket.on("typing", (data) => {
     const receiver = getTypingReceiver(data);
 
@@ -118,7 +101,6 @@ io.on("connection", (socket) => {
     });
   });
 
-  // Un utilisateur arrête d'écrire.
   socket.on("stopTyping", (data) => {
     const receiver = getTypingReceiver(data);
 
@@ -131,7 +113,6 @@ io.on("connection", (socket) => {
     });
   });
 
-  // Envoi d'un message global ou privé.
   socket.on("sendMessage", async (data) => {
     try {
       if (!data || typeof data !== "object") {
@@ -155,10 +136,8 @@ io.on("connection", (socket) => {
         );
       }
 
-      // L'expéditeur est toujours déterminé par le JWT.
       const sender = socket.data.user.username;
 
-      // Vérification du destinataire privé.
       if (receiver !== "global") {
         if (receiver === sender) {
           return socket.emit(
@@ -179,7 +158,6 @@ io.on("connection", (socket) => {
         }
       }
 
-      // Enregistrement MongoDB.
       const newMessage = await Message.create({
         sender,
         receiver,
@@ -194,17 +172,14 @@ io.on("connection", (socket) => {
         createdAt: newMessage.createdAt,
       };
 
-      // Diffusion globale.
       if (receiver === "global") {
         io.emit("newPrivateMessage", payload);
       } else {
-        // Envoi au destinataire.
         io.to(`user:${receiver}`).emit(
           "newPrivateMessage",
           payload
         );
 
-        // Envoi à toutes les sessions de l'expéditeur.
         io.to(userRoom).emit("newPrivateMessage", payload);
       }
 
@@ -219,7 +194,6 @@ io.on("connection", (socket) => {
     }
   });
 
-  // Déconnexion.
   socket.on("disconnect", () => {
     const connectedSockets = users.get(username);
 
@@ -241,8 +215,11 @@ const PORT = process.env.PORT || 3000;
 
 async function startServer() {
   if (!process.env.JWT_SECRET) {
-    console.error("❌ JWT_SECRET manquant.");
-    process.exit(1);
+    throw new Error("JWT_SECRET manquant.");
+  }
+
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI manquant.");
   }
 
   try {
@@ -253,10 +230,24 @@ async function startServer() {
     server.listen(PORT, () => {
       console.log(`🚀 Serveur lancé sur le port ${PORT}`);
     });
+
+    return server;
   } catch (error) {
     console.error("❌ Erreur de démarrage :", error);
-    process.exit(1);
+    throw error;
   }
 }
 
-startServer();
+// Démarrage uniquement lorsque ce fichier est exécuté directement.
+if (require.main === module) {
+  startServer().catch(() => {
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  app,
+  server,
+  io,
+  startServer,
+};
