@@ -7,6 +7,13 @@ import '../services/socket_service.dart';
 import '../services/api_service.dart';
 import 'login_page.dart';
 
+const Color _background = Color(0xFF0B1020);
+const Color _surface = Color(0xFF151D32);
+const Color _surfaceLight = Color(0xFF202A40);
+const Color _primary = Color(0xFF8B5CF6);
+const Color _accent = Color(0xFF38BDF8);
+const Color _muted = Color(0xFF94A3B8);
+
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
 
@@ -17,14 +24,14 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final SocketService socketService = SocketService();
   final ApiService apiService = ApiService();
-
   final TextEditingController messageController = TextEditingController();
+
+  final ScrollController _scrollController = ScrollController();
 
   Timer? _typingTimer;
 
   List<Map<String, dynamic>> messages = [];
   List<String> onlineUsers = [];
-
   Map<String, int> unreadCounts = {};
 
   String username = '';
@@ -33,6 +40,8 @@ class _ChatPageState extends State<ChatPage> {
   bool isLoadingMessages = false;
   bool isOtherTyping = false;
   bool _isTyping = false;
+
+  bool get isPrivate => selectedUser != null;
 
   @override
   void initState() {
@@ -64,22 +73,19 @@ class _ChatPageState extends State<ChatPage> {
           if (!mounted || data is! Map) return;
 
           final message = Map<String, dynamic>.from(data);
-
           final sender = message['sender']?.toString() ?? '';
           final receiver = message['receiver']?.toString() ?? '';
 
-          // Réception d'un message global.
           if (receiver == 'global') {
             if (selectedUser == null) {
               setState(() {
                 messages.add(message);
               });
+              _scrollToBottom();
             }
             return;
           }
 
-          // Vérifier si le message appartient
-          // à la conversation actuellement ouverte.
           final isCurrentConversation =
               selectedUser != null &&
               ((sender == username && receiver == selectedUser) ||
@@ -90,10 +96,10 @@ class _ChatPageState extends State<ChatPage> {
               messages.add(message);
               isOtherTyping = false;
             });
+            _scrollToBottom();
             return;
           }
 
-          // Nouveau message privé reçu ailleurs.
           if (receiver == username && sender != username) {
             setState(() {
               unreadCounts[sender] = (unreadCounts[sender] ?? 0) + 1;
@@ -103,10 +109,7 @@ class _ChatPageState extends State<ChatPage> {
               SnackBar(
                 content: Row(
                   children: [
-                    const Icon(
-                      Icons.mark_chat_unread,
-                      color: Color(0xFFFFD700),
-                    ),
+                    const Icon(Icons.mark_chat_unread, color: _accent),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -116,14 +119,12 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ],
                 ),
-                backgroundColor: const Color(0xFF29250F),
+                backgroundColor: _surfaceLight,
                 duration: const Duration(seconds: 4),
                 action: SnackBarAction(
                   label: 'VOIR',
-                  textColor: const Color(0xFFFFD700),
-                  onPressed: () {
-                    openPrivateConversation(sender);
-                  },
+                  textColor: _accent,
+                  onPressed: () => openPrivateConversation(sender),
                 ),
               ),
             );
@@ -133,7 +134,6 @@ class _ChatPageState extends State<ChatPage> {
           if (!mounted || data is! Map) return;
 
           final sender = data['sender']?.toString() ?? '';
-
           if (sender.isEmpty || sender != selectedUser) return;
 
           setState(() {
@@ -144,7 +144,6 @@ class _ChatPageState extends State<ChatPage> {
           if (!mounted || data is! Map) return;
 
           final sender = data['sender']?.toString() ?? '';
-
           if (sender.isEmpty || sender != selectedUser) return;
 
           setState(() {
@@ -165,7 +164,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // Récupération du compte connecté.
   Future<void> loadUser() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -176,12 +174,10 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  // Conversion des messages reçus depuis l'API.
   List<Map<String, dynamic>> convertMessages(List<dynamic> data) {
     return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
-  // Signaler que l'utilisateur écrit.
   void _handleTyping(String value) {
     final receiver = selectedUser;
 
@@ -193,13 +189,9 @@ class _ChatPageState extends State<ChatPage> {
     }
 
     _typingTimer?.cancel();
-
-    _typingTimer = Timer(const Duration(seconds: 2), () {
-      _stopTyping();
-    });
+    _typingTimer = Timer(const Duration(seconds: 2), _stopTyping);
   }
 
-  // Arrêter l'indicateur d'écriture.
   void _stopTyping() {
     _typingTimer?.cancel();
     _typingTimer = null;
@@ -207,7 +199,6 @@ class _ChatPageState extends State<ChatPage> {
     if (!_isTyping) return;
 
     _isTyping = false;
-
     final receiver = selectedUser;
 
     if (receiver != null) {
@@ -215,7 +206,18 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // Chargement de l'historique global.
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   Future<void> loadGlobalMessages() async {
     _stopTyping();
 
@@ -234,6 +236,7 @@ class _ChatPageState extends State<ChatPage> {
       setState(() {
         messages = convertMessages(data);
       });
+      _scrollToBottom();
     } catch (e) {
       debugPrint('Erreur chargement messages globaux : $e');
 
@@ -251,7 +254,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // Ouverture d'une conversation privée.
   Future<void> openPrivateConversation(String user) async {
     if (user == username) return;
 
@@ -262,8 +264,6 @@ class _ChatPageState extends State<ChatPage> {
       messages = [];
       isLoadingMessages = true;
       isOtherTyping = false;
-
-      // Remise à zéro des messages non lus.
       unreadCounts[user] = 0;
     });
 
@@ -275,6 +275,7 @@ class _ChatPageState extends State<ChatPage> {
       setState(() {
         messages = convertMessages(data);
       });
+      _scrollToBottom();
     } catch (e) {
       debugPrint('Erreur chargement conversation privée : $e');
 
@@ -294,7 +295,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // Déconnexion.
   Future<void> logout() async {
     _stopTyping();
     socketService.disconnect();
@@ -311,7 +311,6 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  // Envoi d'un message global ou privé.
   void sendMessage() {
     final text = messageController.text.trim();
 
@@ -333,49 +332,591 @@ class _ChatPageState extends State<ChatPage> {
     messageController.clear();
   }
 
-  // Affichage d'un message.
   Widget buildMessage(Map<String, dynamic> msg) {
     final sender = msg['sender']?.toString() ?? '';
     final content = msg['content']?.toString() ?? '';
-
     final isMe = sender == username;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Align(
-        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 450),
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: isMe ? const Color(0xFFFFD700) : const Color(0xFF232323),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sender,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isMe ? Colors.black : Colors.white,
-                    fontSize: 12,
-                  ),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+      child: Row(
+        mainAxisAlignment: isMe
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!isMe) ...[_avatar(sender, radius: 16), const SizedBox(width: 9)],
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 17,
+                  vertical: 13,
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  content,
-                  style: TextStyle(
-                    color: isMe ? Colors.black : Colors.white,
-                    fontSize: 15,
+                decoration: BoxDecoration(
+                  gradient: isMe
+                      ? const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF7044C8)],
+                        )
+                      : null,
+                  color: isMe ? null : _surfaceLight,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(20),
+                    topRight: const Radius.circular(20),
+                    bottomLeft: Radius.circular(isMe ? 20 : 5),
+                    bottomRight: Radius.circular(isMe ? 5 : 20),
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isMe ? 'Vous' : sender,
+                      style: TextStyle(
+                        color: isMe ? const Color(0xFFE9D5FF) : _accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      content,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (isMe) ...[
+            const SizedBox(width: 9),
+            _avatar(username, radius: 16),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _avatar(String name, {double radius = 20}) {
+    final initial = name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '?';
+
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFF33245C),
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Color(0xFFD8B4FE),
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSidebar({bool compact = false}) {
+    return Container(
+      width: compact ? null : 260,
+      color: _surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(colors: [_primary, _accent]),
+                  ),
+                  child: const Icon(Icons.forum_rounded, color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Realtime Chat',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'MESSAGERIE',
+                        style: TextStyle(
+                          color: _muted,
+                          fontSize: 10,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _sidebarItem(
+              icon: Icons.public_rounded,
+              title: 'Chat global',
+              selected: selectedUser == null,
+              onTap: () {
+                loadGlobalMessages();
+                if (compact) Navigator.pop(context);
+              },
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 24, 20, 12),
+            child: Text(
+              'CONTACTS EN LIGNE',
+              style: TextStyle(
+                color: _muted,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.4,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF22C55E),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${onlineUsers.length} utilisateur(s)',
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              itemCount: onlineUsers.length,
+              itemBuilder: (context, index) {
+                final user = onlineUsers[index];
+                final isMe = user == username;
+                final isSelected = selectedUser == user;
+                final unreadCount = unreadCounts[user] ?? 0;
+
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Material(
+                    color: isSelected
+                        ? const Color(0xFF292044)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(13),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(13),
+                      onTap: isMe
+                          ? null
+                          : () {
+                              openPrivateConversation(user);
+                              if (compact) Navigator.pop(context);
+                            },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 11,
+                        ),
+                        child: Row(
+                          children: [
+                            Stack(
+                              children: [
+                                _avatar(user, radius: 19),
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF22C55E),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: _surface,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isMe ? '$user (Moi)' : user,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    isMe ? 'Votre compte' : 'En ligne',
+                                    style: const TextStyle(
+                                      color: _muted,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (unreadCount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _primary,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  unreadCount > 99
+                                      ? '99+'
+                                      : unreadCount.toString(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _surfaceLight,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  _avatar(username, radius: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Déconnexion',
+                    onPressed: logout,
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: _muted,
+                      size: 19,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sidebarItem({
+    required IconData icon,
+    required String title,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? const Color(0xFF292044) : Colors.transparent,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
+          child: Row(
+            children: [
+              Icon(icon, color: selected ? _primary : _muted, size: 20),
+              const SizedBox(width: 12),
+              Text(
+                title,
+                style: TextStyle(
+                  color: selected ? Colors.white : _muted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildConversationHeader() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 17),
+      decoration: const BoxDecoration(
+        color: _surface,
+        border: Border(
+          bottom: BorderSide(color: Color(0xFF27334D), width: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFF292044),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(
+              isPrivate ? Icons.lock_rounded : Icons.public_rounded,
+              color: _primary,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isPrivate ? selectedUser! : 'Salon général',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isPrivate
+                      ? 'Conversation privée'
+                      : 'Échangez avec les utilisateurs connectés',
+                  style: const TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          if (isPrivate)
+            const Icon(Icons.verified_user_outlined, color: _accent, size: 19),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTypingIndicator() {
+    if (!isPrivate || !isOtherTyping) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 10),
+      color: _surface,
+      child: Row(
+        children: [
+          const Icon(Icons.more_horiz, color: _accent, size: 20),
+          const SizedBox(width: 9),
+          Text(
+            '$selectedUser est en train d’écrire…',
+            style: const TextStyle(
+              color: _accent,
+              fontSize: 12,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComposer() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 13, 18, 17),
+      decoration: const BoxDecoration(
+        color: _surface,
+        border: Border(top: BorderSide(color: Color(0xFF27334D), width: 0.6)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: messageController,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              minLines: 1,
+              maxLines: 4,
+              decoration: InputDecoration(
+                hintText: isPrivate
+                    ? 'Écrire à $selectedUser...'
+                    : 'Écrire un message...',
+                hintStyle: const TextStyle(color: _muted, fontSize: 13),
+                filled: true,
+                fillColor: _surfaceLight,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 15,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: _primary, width: 1.2),
+                ),
+              ),
+              onChanged: _handleTyping,
+              onSubmitted: (_) => sendMessage(),
+            ),
+          ),
+          const SizedBox(width: 11),
+          Container(
+            width: 49,
+            height: 49,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [_primary, Color(0xFF7044C8)],
+              ),
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: [
+                BoxShadow(
+                  color: _primary.withValues(alpha: 0.25),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: IconButton(
+              tooltip: 'Envoyer',
+              onPressed: sendMessage,
+              icon: const Icon(
+                Icons.send_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessages() {
+    if (isLoadingMessages) {
+      return const Center(child: CircularProgressIndicator(color: _primary));
+    }
+
+    if (messages.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 66,
+              height: 66,
+              decoration: BoxDecoration(
+                color: const Color(0xFF292044),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: const Icon(
+                Icons.forum_outlined,
+                color: _primary,
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              isPrivate
+                  ? 'Commencez votre conversation avec $selectedUser'
+                  : 'Bienvenue dans le salon global',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 7),
+            const Text(
+              'Envoyez votre premier message.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      itemCount: messages.length,
+      itemBuilder: (context, index) {
+        return buildMessage(messages[index]);
+      },
     );
   }
 
@@ -384,266 +925,72 @@ class _ChatPageState extends State<ChatPage> {
     _typingTimer?.cancel();
     socketService.disconnect();
     messageController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isPrivate = selectedUser != null;
+    final compact = MediaQuery.sizeOf(context).width < 760;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0D0D0D),
+      backgroundColor: _background,
+      drawer: compact
+          ? Drawer(
+              backgroundColor: _surface,
+              child: SafeArea(child: _buildSidebar(compact: true)),
+            )
+          : null,
       appBar: AppBar(
-        centerTitle: true,
-        backgroundColor: const Color(0xFF171717),
-        title: Text(
-          isPrivate ? '⚜ ${selectedUser!.toUpperCase()} ⚜' : '⚜ CHAT GLOBAL ⚜',
-          style: const TextStyle(
-            color: Color(0xFFFFD700),
+        backgroundColor: _background,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        titleSpacing: compact ? 0 : 24,
+        title: const Text(
+          'Realtime Chat',
+          style: TextStyle(
             fontWeight: FontWeight.bold,
+            fontSize: 17,
+            letterSpacing: 0.2,
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Déconnexion',
-            icon: const Icon(Icons.logout),
-            onPressed: logout,
-          ),
+          if (compact)
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: 'Contacts',
+                onPressed: () => Scaffold.of(context).openDrawer(),
+                icon: const Icon(Icons.people_alt_outlined),
+              ),
+            ),
+          if (!compact)
+            Padding(
+              padding: const EdgeInsets.only(right: 20),
+              child: Center(
+                child: Row(
+                  children: [
+                    const Icon(Icons.circle, color: Color(0xFF22C55E), size: 9),
+                    const SizedBox(width: 7),
+                    Text(
+                      '$username connecté',
+                      style: const TextStyle(color: _muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
       body: Row(
         children: [
-          // BARRE LATÉRALE.
-          Container(
-            width: 220,
-            color: const Color(0xFF151515),
-            child: Column(
-              children: [
-                const SizedBox(height: 12),
-
-                // Accès au chat global.
-                Material(
-                  color: Colors.transparent,
-                  child: ListTile(
-                    selected: selectedUser == null,
-                    selectedTileColor: const Color(0xFF29250F),
-                    leading: const Icon(Icons.public, color: Color(0xFFFFD700)),
-                    title: const Text(
-                      'Chat global',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    onTap: () => loadGlobalMessages(),
-                  ),
-                ),
-
-                const Divider(color: Colors.white24),
-
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    'EN LIGNE (${onlineUsers.length})',
-                    style: const TextStyle(
-                      color: Color(0xFFFFD700),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-
-                // Liste des utilisateurs connectés.
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: onlineUsers.length,
-                    itemBuilder: (context, index) {
-                      final user = onlineUsers[index];
-                      final isMe = user == username;
-                      final isSelected = selectedUser == user;
-                      final unreadCount = unreadCounts[user] ?? 0;
-
-                      return Material(
-                        color: Colors.transparent,
-                        child: ListTile(
-                          selected: isSelected,
-                          selectedTileColor: const Color(0xFF29250F),
-                          leading: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: isMe
-                                ? const Color(0xFFFFD700)
-                                : Colors.green,
-                            child: Text(
-                              user.isNotEmpty
-                                  ? user.substring(0, 1).toUpperCase()
-                                  : '?',
-                              style: TextStyle(
-                                color: isMe ? Colors.black : Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            isMe ? '$user (Moi)' : user,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          subtitle: Text(
-                            isMe ? 'Votre compte' : 'Disponible',
-                            style: TextStyle(
-                              color: isMe
-                                  ? const Color(0xFFFFD700)
-                                  : Colors.green,
-                              fontSize: 11,
-                            ),
-                          ),
-                          trailing: unreadCount > 0
-                              ? CircleAvatar(
-                                  radius: 12,
-                                  backgroundColor: const Color(0xFFFFD700),
-                                  child: Text(
-                                    unreadCount > 99
-                                        ? '99+'
-                                        : unreadCount.toString(),
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                          onTap: isMe
-                              ? null
-                              : () => openPrivateConversation(user),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ZONE DE DISCUSSION.
+          if (!compact) _buildSidebar(),
           Expanded(
             child: Column(
               children: [
-                // En-tête de conversation.
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  color: const Color(0xFF171717),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isPrivate ? Icons.lock : Icons.public,
-                        color: const Color(0xFFFFD700),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          isPrivate
-                              ? 'Conversation privée avec $selectedUser'
-                              : 'Bienvenue dans le salon global',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Historique des messages.
-                Expanded(
-                  child: isLoadingMessages
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: Color(0xFFFFD700),
-                          ),
-                        )
-                      : messages.isEmpty
-                      ? Center(
-                          child: Text(
-                            isPrivate
-                                ? 'Commencez votre conversation avec $selectedUser'
-                                : 'Aucun message pour le moment.',
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontSize: 15,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: messages.length,
-                          itemBuilder: (context, index) {
-                            return buildMessage(messages[index]);
-                          },
-                        ),
-                ),
-
-                // Indicateur d'écriture.
-                if (isPrivate && isOtherTyping)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    color: const Color(0xFF171717),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.more_horiz,
-                          color: Color(0xFFFFD700),
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$selectedUser est en train d’écrire…',
-                          style: const TextStyle(
-                            color: Color(0xFFFFD700),
-                            fontSize: 13,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                // Zone de saisie.
-                Container(
-                  color: const Color(0xFF171717),
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: messageController,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: InputDecoration(
-                            hintText: isPrivate
-                                ? 'Écrire à $selectedUser...'
-                                : 'Écrire un message...',
-                            hintStyle: const TextStyle(color: Colors.grey),
-                            filled: true,
-                            fillColor: const Color(0xFF232323),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onChanged: _handleTyping,
-                          onSubmitted: (_) => sendMessage(),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(Icons.send),
-                        color: const Color(0xFFFFD700),
-                        onPressed: sendMessage,
-                      ),
-                    ],
-                  ),
-                ),
+                _buildConversationHeader(),
+                Expanded(child: _buildMessages()),
+                _buildTypingIndicator(),
+                _buildComposer(),
               ],
             ),
           ),
