@@ -13,6 +13,8 @@ class SocketService {
   Future<void> connect({
     required Function(dynamic) onUsersList,
     required Function(dynamic) onMessage,
+    required Function(dynamic) onUserTyping,
+    required Function(dynamic) onUserStoppedTyping,
   }) async {
     final token = await _authService.getToken();
 
@@ -33,6 +35,8 @@ class SocketService {
     // Écouteurs installés avant la connexion.
     _socket!.on('usersList', onUsersList);
     _socket!.on('newPrivateMessage', onMessage);
+    _socket!.on('userTyping', onUserTyping);
+    _socket!.on('userStoppedTyping', onUserStoppedTyping);
 
     _socket!.onConnect((_) {
       debugPrint('Socket connecté et authentifié');
@@ -51,6 +55,24 @@ class SocketService {
     });
 
     _socket!.connect();
+  }
+
+  // Signaler que l'utilisateur écrit.
+  void startTyping(String receiver) {
+    if (!isConnected || receiver.isEmpty || receiver == 'global') {
+      return;
+    }
+
+    _socket!.emit('typing', {'receiver': receiver});
+  }
+
+  // Signaler que l'utilisateur a arrêté d'écrire.
+  void stopTyping(String receiver) {
+    if (!isConnected || receiver.isEmpty || receiver == 'global') {
+      return;
+    }
+
+    _socket!.emit('stopTyping', {'receiver': receiver});
   }
 
   void sendMessage(Map<String, dynamic> data) {

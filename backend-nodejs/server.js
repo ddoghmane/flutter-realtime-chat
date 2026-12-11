@@ -11,6 +11,7 @@ const { Server } = require("socket.io");
 const authRoutes = require("./routes/auth");
 const messageRoutes = require("./routes/messages");
 const Message = require("./models/Message");
+const User = require("./models/User");
 
 const app = express();
 
@@ -33,7 +34,7 @@ const io = new Server(server, {
   },
 });
 
-// Vérification du JWT avant toute connexion Socket.IO.
+// Authentification JWT de Socket.IO.
 io.use((socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
@@ -63,7 +64,7 @@ io.use((socket, next) => {
   }
 });
 
-// username => ensemble des sockets connectés
+// username => ensemble des sockets connectés.
 const users = new Map();
 
 function broadcastUsers() {
@@ -86,6 +87,51 @@ io.on("connection", (socket) => {
 
   broadcastUsers();
 
+  // Vérification du destinataire des événements d'écriture.
+  function getTypingReceiver(data) {
+    const receiver =
+      typeof data?.receiver === "string"
+        ? data.receiver.trim()
+        : "";
+
+    if (
+      !receiver ||
+      receiver === "global" ||
+      receiver === username
+    ) {
+      return null;
+    }
+
+    return receiver;
+  }
+
+  // Un utilisateur commence à écrire.
+  socket.on("typing", (data) => {
+    const receiver = getTypingReceiver(data);
+
+    if (!receiver || !users.has(receiver)) {
+      return;
+    }
+
+    io.to(`user:${receiver}`).emit("userTyping", {
+      sender: username,
+    });
+  });
+
+  // Un utilisateur arrête d'écrire.
+  socket.on("stopTyping", (data) => {
+    const receiver = getTypingReceiver(data);
+
+    if (!receiver) {
+      return;
+    }
+
+    io.to(`user:${receiver}`).emit("userStoppedTyping", {
+      sender: username,
+    });
+  });
+
+  // Envoi d'un message global ou privé.
   socket.on("sendMessage", async (data) => {
     try {
       if (!data || typeof data !== "object") {
@@ -109,9 +155,31 @@ io.on("connection", (socket) => {
         );
       }
 
-      // L'expéditeur vient exclusivement du JWT.
+      // L'expéditeur est toujours déterminé par le JWT.
       const sender = socket.data.user.username;
 
+      // Vérification du destinataire privé.
+      if (receiver !== "global") {
+        if (receiver === sender) {
+          return socket.emit(
+            "messageError",
+            "Tu ne peux pas t'envoyer un message à toi-même."
+          );
+        }
+
+        const recipientExists = await User.exists({
+          username: receiver,
+        });
+
+        if (!recipientExists) {
+          return socket.emit(
+            "messageError",
+            "Cet utilisateur n'existe pas."
+          );
+        }
+      }
+
+      // Enregistrement MongoDB.
       const newMessage = await Message.create({
         sender,
         receiver,
@@ -126,18 +194,18 @@ io.on("connection", (socket) => {
         createdAt: newMessage.createdAt,
       };
 
+      // Diffusion globale.
       if (receiver === "global") {
         io.emit("newPrivateMessage", payload);
       } else {
+        // Envoi au destinataire.
         io.to(`user:${receiver}`).emit(
           "newPrivateMessage",
           payload
         );
 
-        // L'expéditeur reçoit également son message.
-        if (receiver !== sender) {
-          io.to(userRoom).emit("newPrivateMessage", payload);
-        }
+        // Envoi à toutes les sessions de l'expéditeur.
+        io.to(userRoom).emit("newPrivateMessage", payload);
       }
 
       console.log(`📨 ${sender} -> ${receiver}`);
@@ -151,6 +219,7 @@ io.on("connection", (socket) => {
     }
   });
 
+  // Déconnexion.
   socket.on("disconnect", () => {
     const connectedSockets = users.get(username);
 
@@ -178,6 +247,7 @@ async function startServer() {
 
   try {
     await mongoose.connect(process.env.MONGO_URI);
+
     console.log("✅ MongoDB connecté");
 
     server.listen(PORT, () => {

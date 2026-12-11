@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -10,21 +9,43 @@ class ApiService {
 
   final AuthService _authService = AuthService();
 
-  Future<List<dynamic>> getMessages() async {
+  Future<Map<String, String>> _headers() async {
     final token = await _authService.getToken();
 
     if (token == null || token.isEmpty) {
       throw Exception('Session expirée. Veuillez vous reconnecter.');
     }
 
+    return {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    };
+  }
+
+  // Historique du chat global
+  Future<List<dynamic>> getMessages() async {
     final response = await http.get(
       Uri.parse('$baseUrl/api/messages'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
+      headers: await _headers(),
     );
 
+    return _handleMessagesResponse(response);
+  }
+
+  // Historique d'une conversation privée
+  Future<List<dynamic>> getPrivateMessages(String username) async {
+    final encodedUsername = Uri.encodeComponent(username);
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/messages/$encodedUsername'),
+      headers: await _headers(),
+    );
+
+    return _handleMessagesResponse(response);
+  }
+
+  // Traitement commun des réponses
+  List<dynamic> _handleMessagesResponse(http.Response response) {
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
 
@@ -40,7 +61,8 @@ class ApiService {
     }
 
     throw Exception(
-      'Impossible de récupérer les messages (HTTP ${response.statusCode}).',
+      'Impossible de récupérer les messages '
+      '(HTTP ${response.statusCode}).',
     );
   }
 }
