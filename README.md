@@ -22,30 +22,30 @@ L'objectif est de mettre en pratique le développement Full Stack, l'authentific
 - Historique des conversations.
 - Liste des utilisateurs connectés.
 - Indicateur de saisie « est en train d'écrire ».
+- Notifications de nouveaux messages.
 - Compteur de messages non lus.
+- Suivi de la réception et de la lecture des messages privés.
 
 ### Interface utilisateur
-- Interface Flutter moderne avec thème sombre.
+- Interface Flutter moderne avec thème sombre violet et bleu.
+- Bulles de messages différenciées selon l'expéditeur.
 - Navigation entre les conversations.
 - Affichage des utilisateurs et de leur présence.
 - Interface adaptative selon la taille de l'écran.
 
 ## 🖼️ Captures d'écran
 
-### Connexion
-![Page de connexion](screenshots/connexion.png)
-
-### Interface de connexion alternative
-![Connexion alternative](screenshots/connexion2.png)
-
-### Création de compte
-![Inscription](screenshots/Inscription.png)
-
 ### Chat global
-![Chat](screenshots/chat.png)
+![Chat global](screenshots/refonte/chat-global.png)
 
-### Conversation
-![Conversation](screenshots/Chat2.png)
+### Conversation privée et confirmation de lecture
+![Conversation privée](screenshots/refonte/conversation-privee.png)
+
+### Notification de message non lu
+![Notification de message non lu](screenshots/refonte/messages-non-lus.png)
+
+### Indicateur de saisie en temps réel
+![Indicateur de saisie](screenshots/refonte/indicateur-saisie.png)
 
 ## 🛠️ Technologies utilisées
 
@@ -113,7 +113,12 @@ flutter-realtime-chat/
 │   ├── connexion2.png
 │   ├── Inscription.png
 │   ├── chat.png
-│   └── Chat2.png
+│   ├── Chat2.png
+│   └── refonte/
+│       ├── chat-global.png
+│       ├── conversation-privee.png
+│       ├── messages-non-lus.png
+│       └── indicateur-saisie.png
 │
 └── README.md
 ```
