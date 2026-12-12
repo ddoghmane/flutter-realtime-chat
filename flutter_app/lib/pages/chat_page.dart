@@ -76,6 +76,13 @@ class _ChatPageState extends State<ChatPage> {
           final sender = message['sender']?.toString() ?? '';
           final receiver = message['receiver']?.toString() ?? '';
 
+          if (receiver == username && sender != username) {
+            final messageId = message['_id']?.toString() ?? '';
+            if (messageId.isNotEmpty) {
+              socketService.markMessageDelivered(messageId);
+            }
+          }
+
           if (receiver == 'global') {
             if (selectedUser == null) {
               setState(() {
@@ -97,6 +104,11 @@ class _ChatPageState extends State<ChatPage> {
               isOtherTyping = false;
             });
             _scrollToBottom();
+
+            if (sender == selectedUser && receiver == username) {
+              socketService.markConversationRead(sender);
+            }
+
             return;
           }
 
@@ -148,6 +160,25 @@ class _ChatPageState extends State<ChatPage> {
 
           setState(() {
             isOtherTyping = false;
+          });
+        },
+        onMessageStatusUpdated: (data) {
+          if (!mounted || data is! Map) return;
+
+          final update = Map<String, dynamic>.from(data);
+          final id = update['_id']?.toString();
+
+          if (id == null) return;
+
+          final index = messages.indexWhere(
+            (message) => message['_id']?.toString() == id,
+          );
+
+          if (index == -1) return;
+
+          setState(() {
+            messages[index]['deliveredAt'] = update['deliveredAt'];
+            messages[index]['readAt'] = update['readAt'];
           });
         },
       );
@@ -275,6 +306,8 @@ class _ChatPageState extends State<ChatPage> {
       setState(() {
         messages = convertMessages(data);
       });
+
+      socketService.markConversationRead(user);
       _scrollToBottom();
     } catch (e) {
       debugPrint('Erreur chargement conversation privée : $e');
@@ -336,6 +369,8 @@ class _ChatPageState extends State<ChatPage> {
     final sender = msg['sender']?.toString() ?? '';
     final content = msg['content']?.toString() ?? '';
     final isMe = sender == username;
+    final isDelivered = msg['deliveredAt'] != null;
+    final isRead = msg['readAt'] != null;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
@@ -399,6 +434,17 @@ class _ChatPageState extends State<ChatPage> {
                         height: 1.4,
                       ),
                     ),
+                    if (isMe && isPrivate) ...[
+                      const SizedBox(height: 7),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Icon(
+                          isDelivered ? Icons.done_all : Icons.done,
+                          size: 15,
+                          color: isRead ? _accent : const Color(0xFFD8CCEF),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -756,7 +802,15 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
           if (isPrivate)
-            const Icon(Icons.verified_user_outlined, color: _accent, size: 19),
+            TextButton.icon(
+              onPressed: loadGlobalMessages,
+              icon: const Icon(Icons.public_rounded, size: 17),
+              label: const Text('Chat global'),
+              style: TextButton.styleFrom(
+                foregroundColor: _accent,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+            ),
         ],
       ),
     );

@@ -16,6 +16,16 @@ const messageSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+
+    deliveredAt: {
+      type: Date,
+      default: null,
+    },
+
+    readAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

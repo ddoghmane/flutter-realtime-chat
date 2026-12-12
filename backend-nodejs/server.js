@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const mongoose = require("mongoose");
@@ -113,6 +112,98 @@ io.on("connection", (socket) => {
     });
   });
 
+  // Confirmation de réception d'un message privé.
+  socket.on("messageDelivered", async (data) => {
+    try {
+      const messageId = data?.messageId;
+
+      if (!mongoose.isValidObjectId(messageId)) {
+        return;
+      }
+
+      const message = await Message.findOneAndUpdate(
+        {
+          _id: messageId,
+          receiver: username,
+          deliveredAt: null,
+        },
+        {
+          $set: {
+            deliveredAt: new Date(),
+          },
+        },
+        {
+          new: true,
+        }
+      );
+
+      if (!message) return;
+
+      io.to(`user:${message.sender}`).emit(
+        "messageStatusUpdated",
+        {
+          _id: message._id.toString(),
+          deliveredAt: message.deliveredAt,
+          readAt: message.readAt,
+        }
+      );
+    } catch (error) {
+      console.error("Erreur accusé de réception :", error);
+    }
+  });
+
+  // Marquer comme lus les messages reçus d'un utilisateur.
+  socket.on("markConversationRead", async (data) => {
+    try {
+      const sender =
+        typeof data?.sender === "string"
+          ? data.sender.trim()
+          : "";
+
+      if (!sender || sender === username) {
+        return;
+      }
+
+      const unreadMessages = await Message.find({
+        sender,
+        receiver: username,
+        readAt: null,
+      }).select("_id");
+
+      if (unreadMessages.length === 0) {
+        return;
+      }
+
+      const readAt = new Date();
+      const messageIds = unreadMessages.map((message) => message._id);
+
+      await Message.updateMany(
+        {
+          _id: { $in: messageIds },
+          receiver: username,
+          readAt: null,
+        },
+        {
+          $set: {
+            deliveredAt: readAt,
+            readAt,
+          },
+        }
+      );
+
+      // Informer l'expéditeur de chaque message lu.
+      for (const messageId of messageIds) {
+        io.to(`user:${sender}`).emit("messageStatusUpdated", {
+          _id: messageId.toString(),
+          deliveredAt: readAt,
+          readAt,
+        });
+      }
+    } catch (error) {
+      console.error("Erreur accusé de lecture :", error);
+    }
+  });
+
   socket.on("sendMessage", async (data) => {
     try {
       if (!data || typeof data !== "object") {
@@ -170,6 +261,8 @@ io.on("connection", (socket) => {
         receiver,
         content: newMessage.content,
         createdAt: newMessage.createdAt,
+        deliveredAt: newMessage.deliveredAt,
+        readAt: newMessage.readAt,
       };
 
       if (receiver === "global") {

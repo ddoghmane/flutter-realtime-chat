@@ -15,6 +15,7 @@ class SocketService {
     required Function(dynamic) onMessage,
     required Function(dynamic) onUserTyping,
     required Function(dynamic) onUserStoppedTyping,
+    required Function(dynamic) onMessageStatusUpdated,
   }) async {
     final token = await _authService.getToken();
 
@@ -37,6 +38,7 @@ class SocketService {
     _socket!.on('newPrivateMessage', onMessage);
     _socket!.on('userTyping', onUserTyping);
     _socket!.on('userStoppedTyping', onUserStoppedTyping);
+    _socket!.on('messageStatusUpdated', onMessageStatusUpdated);
 
     _socket!.onConnect((_) {
       debugPrint('Socket connecté et authentifié');
@@ -73,6 +75,20 @@ class SocketService {
     }
 
     _socket!.emit('stopTyping', {'receiver': receiver});
+  }
+
+  // Confirmer la réception d'un message privé.
+  void markMessageDelivered(String messageId) {
+    if (!isConnected || messageId.isEmpty) return;
+
+    _socket!.emit('messageDelivered', {'messageId': messageId});
+  }
+
+  // Confirmer la lecture d'une conversation privée.
+  void markConversationRead(String sender) {
+    if (!isConnected || sender.isEmpty) return;
+
+    _socket!.emit('markConversationRead', {'sender': sender});
   }
 
   void sendMessage(Map<String, dynamic> data) {
